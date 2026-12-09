@@ -335,7 +335,7 @@ def test_actual_classic_family_cancel_and_manual_withdrawal(identity, monkeypatc
           card.sm.update_msgs(source_ns / 1e9, messages)
           state, _ = card.state_update()
           if state.canValid:
-            assert state.cruiseState.available
+            assert state.cruiseState.available == (card.CI.CS.long_buttons is None or card.CI.CS.long_buttons.main_on)
           for service in ('carState', 'carOutput', 'aolIntentWire', 'starpilotCarState'):
             received.pop(service, None)
           card.state_publish(state, None)
@@ -408,6 +408,11 @@ def test_actual_classic_family_cancel_and_manual_withdrawal(identity, monkeypatc
           assert card.vehicle_startup.owner.handed_off
         assert not card.aol_card_intent.allowed_latch
         assert native.safety_config_valid()
+        if card.CI.CS.long_buttons is not None:  # MAIN arms cruise; the later MAIN press switches it off
+          for _ in range(2):
+            step(main=1)
+          for _ in range(5):
+            step()
         for _ in range(2):
           step(button=2)
         for _ in range(20):
@@ -467,6 +472,7 @@ def test_actual_classic_family_cancel_and_manual_withdrawal(identity, monkeypatc
             assert card.aol_card_intent._last_latch_edge_ns == edge
             assert not host.enabled and not axis.longitudinalActive and not command.longActive
             assert not native.get_controls_allowed()
+            assert card.CI.CS.long_buttons is None or not state.cruiseState.available
         assert nonzero, 'Actual Controls did not produce nonzero correction for measured steering error'
         invalid = controls.pm.messages['carControl'].as_builder()
         invalid.valid = False
