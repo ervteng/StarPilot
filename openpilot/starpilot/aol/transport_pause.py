@@ -167,7 +167,8 @@ class TransportPauseFeedback:
   def _native_long_withdrawal_lateral_current(self, sm, cp, cs, axis, now_ns, *, latched, producer):
     from openpilot.starpilot.nostalgia import physical_cancel
     from openpilot.starpilot.car.gm.aol import native_accepts_cp
-    from openpilot.starpilot.car.hyundai.aol import early_native_long_withdrawal_supported, classic_brake_withdrawal, raw_longitudinal_withdrawal
+    from openpilot.starpilot.car.hyundai.aol import (classic_brake_withdrawal, early_native_long_withdrawal_supported,
+                                                           long_main_off_lateral, raw_longitudinal_withdrawal)
     gm = cp.brand == 'gm' and native_accepts_cp(cp, int(cp.safetyConfigs[0].safetyModel.raw), int(cp.safetyConfigs[0].safetyParam))
     from openpilot.starpilot.car.hyundai.aol import qualified_ccnc_long_aol as ev9_qualified
     from opendbc.car import structs
@@ -198,9 +199,10 @@ class TransportPauseFeedback:
     gm_pedal = gm_physical_pedal_withdrawal(cp, cs) and not f1_conventional_lateral_owner(cp)
     classic_brake = classic_brake_withdrawal(cp, cs)
     event_ns = int(sm.logMonoTime['onroadEvents'])
+    main_off_lateral = cp.brand == 'hyundai' and long_main_off_lateral(cp)
     main_off_recovery = bool(0 < event_ns <= self.ccnc_main_off_source_ns <= now_ns and
       now_ns - self.ccnc_main_off_source_ns <= AXIS_MAX_AGE_NS)
-    ev9_main_off = bool(ev9 and (not cs.cruiseState.available or main_off_recovery) and
+    ev9_main_off = bool(main_off_lateral and (not cs.cruiseState.available or main_off_recovery) and
       not cs.brakePressed and not cs.gasPressed and not cs.doorOpen and not cs.seatbeltUnlatched and
       cs.gearShifter in (structs.CarState.GearShifter.drive, structs.CarState.GearShifter.sport,
                         structs.CarState.GearShifter.low, structs.CarState.GearShifter.brake))
@@ -1563,8 +1565,8 @@ class TransportPauseFeedback:
         self.lateral_inventory = (lateral_native.pandaSerial, tuple(slot.hardwareSerial for slot in lateral_native.pandaInventory))
         self.ever_lateral_active = True
       if lateral_native is not None:
-        from openpilot.starpilot.car.hyundai.aol import qualified_ccnc_long_aol
-        if not cs.cruiseState.available and qualified_ccnc_long_aol(cp, marked_only=True):
+        from openpilot.starpilot.car.hyundai.aol import long_main_off_lateral
+        if not cs.cruiseState.available and cp.brand == 'hyundai' and long_main_off_lateral(cp):
           self.ccnc_main_off_source_ns = now_ns
         self.source_retention_started_ns = 0
         self.lateral_baseline_ns = stamp

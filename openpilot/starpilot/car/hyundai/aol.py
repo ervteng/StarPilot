@@ -1,6 +1,7 @@
 from dataclasses import replace
 from functools import lru_cache
 
+from opendbc.car.hyundai.long_buttons import stinger_main_qualified
 from opendbc.car.hyundai.ev9_long_aol import qualified as qualified_ev9_long_aol, WORDS as EV9_LONG_AOL_WORDS
 from opendbc.car.hyundai.pe_long_aol import qualified as qualified_pe_long_aol, WORDS as PE_LONG_AOL_WORDS
 
@@ -109,6 +110,12 @@ def qualified_ccnc_long_aol(CP, *, marked_only=False):
   return qualified_ev9_long_aol(CP, marked_only=marked_only) or qualified_pe_long_aol(CP, marked_only=marked_only)
 
 
+def long_main_off_lateral(CP) -> bool:
+  """openpilot long profiles that keep AOL steering when the driver switches cruise MAIN off."""
+  return qualified_ccnc_long_aol(CP, marked_only=True) or (
+    stinger_main_qualified(CP) and qualified_classic_long(CP, marked_only=True))
+
+
 def _policy_for(CP) -> AolVehiclePolicy:
   if qualified_ccnc_long_aol(CP):
     return AolVehiclePolicy(cruise_main_required=False, intent_supported=True, settings_supported=True, runtime_supported=True,
@@ -133,6 +140,7 @@ def _policy_for(CP) -> AolVehiclePolicy:
     )
   if qualified_classic_long(CP):
     return AolVehiclePolicy(
+      cruise_main_required=not stinger_main_qualified(CP),
       intent_supported=True,
       settings_supported=True,
       runtime_supported=True,
