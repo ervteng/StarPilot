@@ -1,11 +1,17 @@
 from opendbc.car import structs
+from opendbc.car.hyundai.classic_long_aol import qualified as classic_long_qualified
 from opendbc.car.hyundai.ev9_longitudinal import qualified as ev9_qualified
 from opendbc.car.hyundai.ioniq5pe_long_profile import qualified as pe_qualified
 from opendbc.car.hyundai.values import CAR, HyundaiFlags, Buttons
 
 
+def stinger_main_qualified(cp):
+  """Stinger openpilot long: MAIN arms and disarms cruise, SET/RES engages it. Host side only; panda does not track MAIN here."""
+  return cp.carFingerprint == CAR.KIA_STINGER_2022 and classic_long_qualified(cp)
+
+
 def qualified(cp):
-  if ev9_qualified(cp) or pe_qualified(cp):
+  if ev9_qualified(cp) or pe_qualified(cp) or stinger_main_qualified(cp):
     return True
   dynamic = int(HyundaiFlags.HAS_LDA_BUTTON | HyundaiFlags.USE_FCA | HyundaiFlags.SEND_LFA)
   declared = int(CAR.HYUNDAI_ELANTRA_HEV_2024.config.flags)

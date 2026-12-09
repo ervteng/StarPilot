@@ -30,6 +30,7 @@ from opendbc.car.hyundai.canfd_dash_icons import CanFDDashIcons
 from opendbc.car.hyundai.canfd_lfa_status import preserves_stock_lfa
 from opendbc.car.hyundai.classic_scc_aol import qualified as qualified_classic_stock_aol
 from opendbc.car.hyundai.classic_long_aol import AOL_EXPERIENCE, qualified as qualified_classic_long_aol
+from opendbc.car.hyundai.long_buttons import stinger_main_qualified
 from opendbc.car.hyundai.canfd_stock_aol import qualified as qualified_canfd_stock_aol, qualified_long as qualified_canfd_long_aol
 from opendbc.car.hyundai.canfd_stock_aol import KONA_IDLE_AOL_WORD
 from opendbc.car.hyundai.g90_longitudinal import G90LongitudinalPolicy
@@ -119,6 +120,7 @@ class CarController(CarControllerBase):
     self.params = CarControllerParams(CP)
     self.packer = CANPacker(dbc_names[Bus.pt])
     self.legacy_fca11 = hyundaican.uses_legacy_fca11(CP)
+    self.stinger_main = stinger_main_qualified(CP)
     self.angle_limit_counter = 0
     self.angle_vm = VehicleModel(CP) if CP.flags & HyundaiFlags.CANFD_ANGLE_STEERING else None
     self.apply_angle_last = 0.0
@@ -453,7 +455,8 @@ class CarController(CarControllerBase):
       can_sends.extend(hyundaican.create_acc_commands(self.packer, CC.enabled, accel, jerk, int(self.frame / 2),
                                                       hud_control, set_speed_in_units, stopping,
                                                       CC.cruiseControl.override, use_fca, self.CP, lead_data=lead_data, legacy_fca11=self.legacy_fca11,
-                                                      legacy_scc14=self.legacy_fca11 and self.CP.carFingerprint == CAR.HYUNDAI_KONA_EV))
+                                                      legacy_scc14=self.legacy_fca11 and self.CP.carFingerprint == CAR.HYUNDAI_KONA_EV,
+                                                      main_on=not self.stinger_main or CS.long_buttons.main_on))
 
     # 20 Hz LFA MFA message
     if self.frame % 5 == 0 and (self.CP.flags & HyundaiFlags.SEND_LFA.value or

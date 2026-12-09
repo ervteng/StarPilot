@@ -1,7 +1,9 @@
 import pytest
 
-from opendbc.can import CANPacker
+from opendbc.can import CANPacker, CANParser
 from opendbc.car import gen_empty_fingerprint, structs
+from opendbc.car.hyundai.carcontroller import CarController
+from opendbc.car.hyundai.carstate import CarState
 from opendbc.car.hyundai.ev9_longitudinal import candidate as ev9_candidate
 from opendbc.car.hyundai.ioniq5pe_long_profile import candidate as pe_candidate
 from opendbc.car.hyundai.interface import CarInterface
@@ -16,6 +18,8 @@ from openpilot.selfdrive.selfdrived.state import StateMachine
 
 
 def profile(name):
+  if name == 'stinger':
+    return CarInterface.get_params(CAR.KIA_STINGER_2022, gen_empty_fingerprint(), [], True, False, False)
   if name == 'elantra':
     return CarInterface.get_params(CAR.HYUNDAI_ELANTRA_HEV_2024, gen_empty_fingerprint(), [], True, False, False)
   identity = CAR.KIA_EV9 if name == 'ev9' else CAR.HYUNDAI_IONIQ_5_PE
@@ -46,7 +50,7 @@ class Driver:
     count = self.counts.get((name, bus), 0)
     self.counts[name, bus] = count + 1
     values = {
-      'ACCELERATOR': {'GEAR': 5}, 'ELECT_GEAR': {'Elect_Gear_Shifter': 5},
+      'ACCELERATOR': {'GEAR': 5}, 'ELECT_GEAR': {'Elect_Gear_Shifter': 5}, 'LVR12': {'CF_Lvr_Gear': 5},
       'DOORS_SEATBELTS': {'DRIVER_SEATBELT': 1}, 'CGW1': {'CF_Gway_DrvSeatBeltSw': 1},
       'MDPS': {'MDPS_StrTqSnsrVal': 0., 'MDPS_OutTqVal': 0., 'MDPS_EstStrAnglVal': 0.,
                'MDPS_ADAS_AciFltSig_Lv2': 0},
@@ -91,7 +95,7 @@ class Driver:
     assert self.machine.state == log.SelfdriveState.OpenpilotState.enabled
 
 
-@pytest.mark.parametrize('name', ['pe', 'ev9', 'elantra'])
+@pytest.mark.parametrize('name', ['pe', 'ev9', 'elantra', 'stinger'])
 def test_original_main_state_tracking_scope_comes_from_actual_parser(name):
   driver = Driver(name)
   assert driver.state.cruiseState.available == (name == 'pe')
@@ -103,7 +107,7 @@ def test_original_main_state_tracking_scope_comes_from_actual_parser(name):
 
 
 @pytest.mark.parametrize('name,main', [('pe', 'adaptive'), ('pe', 'normal'), ('ev9', 'adaptive'),
-                                    ('ev9', 'normal'), ('elantra', 'adaptive')])
+                                    ('ev9', 'normal'), ('elantra', 'adaptive'), ('stinger', 'adaptive')])
 @pytest.mark.parametrize('button', [1, 2])
 def test_main_and_held_set_resume_reach_actual_events_and_state_machine(name, main, button):
   driver = Driver(name)
@@ -123,7 +127,7 @@ def test_main_and_held_set_resume_reach_actual_events_and_state_machine(name, ma
   assert driver.machine.state == log.SelfdriveState.OpenpilotState.enabled
 
 
-@pytest.mark.parametrize('name', ['pe', 'ev9', 'elantra'])
+@pytest.mark.parametrize('name', ['pe', 'ev9', 'elantra', 'stinger'])
 @pytest.mark.parametrize('kind', ['main', 'cancel'])
 def test_same_batch_press_release_withdraws_without_synthetic_cancel(name, kind):
   driver = Driver(name)
@@ -136,7 +140,7 @@ def test_same_batch_press_release_withdraws_without_synthetic_cancel(name, kind)
     assert not any(str(event.type) == 'cancel' for event in driver.state.buttonEvents)
 
 
-@pytest.mark.parametrize('name', ['pe', 'ev9', 'elantra'])
+@pytest.mark.parametrize('name', ['pe', 'ev9', 'elantra', 'stinger'])
 def test_enable_release_without_main_matches_original_profile_scope(name):
   driver = Driver(name)
   driver.send(2)
@@ -146,7 +150,8 @@ def test_enable_release_without_main_matches_original_profile_scope(name):
                                    else log.SelfdriveState.OpenpilotState.disabled)
 
 
-@pytest.mark.parametrize('name,experience', [('pe', 0), ('pe', 32), ('elantra', 0), ('ev9', 0), ('ev9', 32)])
+@pytest.mark.parametrize('name,experience', [('pe', 0), ('pe', 32), ('elantra', 0), ('ev9', 0), ('ev9', 32),
+                                             ('stinger', 0), ('stinger', 32)])
 @pytest.mark.parametrize('field,value', [('brand', 'other'), ('carFingerprint', 'foreign'),
                                        ('passive', True), ('notCar', True), ('dashcamOnly', True),
                                        ('openpilotLongitudinalControl', False), ('pcmCruise', True),
@@ -159,7 +164,8 @@ def test_main_state_helper_rejects_changed_authority_contract(name, experience, 
   assert not qualified(cp)
 
 
-@pytest.mark.parametrize('name,experience', [('pe', 0), ('pe', 32), ('elantra', 0), ('ev9', 0), ('ev9', 32)])
+@pytest.mark.parametrize('name,experience', [('pe', 0), ('pe', 32), ('elantra', 0), ('ev9', 0), ('ev9', 32),
+                                             ('stinger', 0), ('stinger', 32)])
 def test_main_state_helper_rejects_neighbor_native_word(name, experience):
   cp = profile(name)
   cp.alternativeExperience = experience
@@ -168,9 +174,35 @@ def test_main_state_helper_rejects_neighbor_native_word(name, experience):
   assert not qualified(cp)
 
 
-@pytest.mark.parametrize('name', ['pe', 'ev9', 'elantra'])
+@pytest.mark.parametrize('name', ['pe', 'ev9', 'elantra', 'stinger'])
 @pytest.mark.parametrize('experience', [0, 1, 32, 33, 64])
 def test_main_state_helper_requires_exact_profile_experience(name, experience):
   cp = profile(name)
   cp.alternativeExperience = experience
-  assert qualified(cp) == (experience == 0 or (name in ('pe', 'ev9') and experience == 32))
+  assert qualified(cp) == (experience == 0 or (name in ('pe', 'ev9', 'stinger') and experience == 32))
+
+
+def test_stinger_stock_acc_keeps_factory_main():
+  cp = CarInterface.get_params(CAR.KIA_STINGER_2022, gen_empty_fingerprint(), [], False, False, False)
+  assert cp.pcmCruise and not qualified(cp)
+  assert CarInterface(cp).CS.long_buttons is None
+
+
+@pytest.mark.parametrize('identity,toggles', [(CAR.KIA_STINGER_2022, True), (CAR.KIA_STINGER, False), (CAR.HYUNDAI_SONATA, False)])
+def test_dash_main_mode_follows_main_only_on_stinger_2022(identity, toggles):
+  cp = CarInterface.get_params(identity, gen_empty_fingerprint(), [], True, False, False)
+  assert cp.openpilotLongitudinalControl and qualified(cp) == toggles
+  cc, cs = CarController(DBC[cp.carFingerprint], cp), CarState(cp)
+  cs.out = structs.CarState.new_message(vEgo=15., vEgoRaw=15., gearShifter='drive')
+  parser = CANParser(DBC[cp.carFingerprint][Bus.pt], [('SCC11', 0), ('LKAS11', 0), ('CLU11', 0)], 0)
+  cs.lkas11, cs.clu11 = parser.vl['LKAS11'], parser.vl['CLU11']
+  command = structs.CarControl.new_message().as_reader()
+  tick = 0
+  for main_on in (False, True, False):
+    if cs.long_buttons is not None and cs.long_buttons.main_on != main_on:
+      cs.long_buttons.observe([(1, 0, 0), (0, 0, 0)])
+    for _ in range(2):
+      tick += 1
+      _, frames = cc.update(command, cs, tick * 10_000_000)
+      parser.update([(tick * 10_000_000, frames)])
+    assert parser.vl['SCC11']['MainMode_ACC'] == (main_on if toggles else 1)

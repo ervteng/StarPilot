@@ -187,7 +187,7 @@ def create_lfahda_mfc(packer, enabled, *, lfa_icon=None):
 
 
 def create_acc_commands(packer, enabled, accel, upper_jerk, idx, hud_control, set_speed, stopping, long_override, use_fca, CP, *,
-                        lead_data=None, legacy_fca11=False, legacy_scc14=False):
+                        lead_data=None, legacy_fca11=False, legacy_scc14=False, main_on=True):
   commands = []
   if g90_lead_eligible(CP):
     lead_data = lead_data or CanLeadData()
@@ -195,7 +195,7 @@ def create_acc_commands(packer, enabled, accel, upper_jerk, idx, hud_control, se
     lead_data = None
 
   scc11_values = {
-    "MainMode_ACC": 1,
+    "MainMode_ACC": int(main_on),
     "TauGapSet": hud_control.leadDistanceBars,
     "VSetDis": set_speed if enabled else 0,
     "AliveCounterACC": idx % 0x10,
