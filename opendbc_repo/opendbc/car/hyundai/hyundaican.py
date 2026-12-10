@@ -196,7 +196,7 @@ def create_acc_commands(packer, enabled, accel, upper_jerk, idx, hud_control, se
 
   scc11_values = {
     "MainMode_ACC": int(main_on),
-    "TauGapSet": hud_control.leadDistanceBars,
+    "TauGapSet": hud_control.leadDistanceBars if main_on else 0,
     "VSetDis": set_speed if enabled else 0,
     "AliveCounterACC": idx % 0x10,
     "ObjValid": 1, # close lead makes controls tighter
@@ -245,6 +245,8 @@ def create_acc_commands(packer, enabled, accel, upper_jerk, idx, hud_control, se
                         JerkUpperLimit=upper_jerk * 0.1)
   if lead_data is not None:
     scc14_values.update(ObjGap=lead_data.object_gap, ObjDistStat=lead_data.object_rel_gap)
+  if not main_on:  # what the factory radar sends with MAIN off, all 17,759 frames of 4 factory ACC drives but 3 transitions
+    scc14_values.update(ComfortBandUpper=0., ComfortBandLower=0., JerkUpperLimit=0., JerkLowerLimit=0., ACCMode=0, ObjGap=0)
   commands.append(packer.make_can_msg("SCC14", 0, scc14_values))
 
   # Only send FCA11 on cars where it exists on the bus
