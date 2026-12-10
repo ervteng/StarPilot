@@ -4,6 +4,7 @@ def seatbelt_lateral_soft_event_allowed(cp, cs, intent, native, event, *, source
   from opendbc.car.structs import car
   from opendbc.car.subaru.values import CAR as SUBARU_CAR, FROGGER_ANGLE_SIBLINGS
   from openpilot.starpilot.aol.vehicle import policy_for
+  from openpilot.starpilot.car.hyundai.aol import lateral_cruise_available
   from openpilot.cereal import log
   from openpilot.starpilot.aol.runtime import AXIS_MAX_AGE_NS, SAFETY_MAX_AGE_NS, native_inventory_matches_cp
   try:
@@ -26,7 +27,7 @@ def seatbelt_lateral_soft_event_allowed(cp, cs, intent, native, event, *, source
     return bool(policy_for(cp).intent_supported and event.name == log.OnroadEvent.EventName.seatbeltNotLatched and event.softDisable and
       event.noEntry and not event.immediateDisable and not event.userDisable and
       cs.seatbeltUnlatched and cs.canValid and not cs.canTimeout and not cs.accFaulted and not cs.doorOpen and
-      (not cs.steerFaultTemporary or paused_eps) and not cs.steerFaultPermanent and cs.cruiseState.available and
+      (not cs.steerFaultTemporary or paused_eps) and not cs.steerFaultPermanent and lateral_cruise_available(cp, cs) and
       (paused_gear or cs.gearShifter in (gears.drive, gears.low, gears.sport, gears.brake) or legacy_manumatic) and
       intent is not None and intent.settingsQualified and
       ((intent.allowedLatch or paused_gear) and intent.lateralArmed or

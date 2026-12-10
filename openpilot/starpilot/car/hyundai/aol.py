@@ -112,8 +112,17 @@ def qualified_ccnc_long_aol(CP, *, marked_only=False):
 
 def long_main_off_lateral(CP) -> bool:
   """openpilot long profiles that keep AOL steering when the driver switches cruise MAIN off."""
-  return qualified_ccnc_long_aol(CP, marked_only=True) or (
-    stinger_main_qualified(CP) and qualified_classic_long(CP, marked_only=True))
+  return qualified_ccnc_long_aol(CP, marked_only=True) or stinger_main_lateral(CP)
+
+
+def stinger_main_lateral(CP) -> bool:
+  return bool(CP.brand == 'hyundai' and stinger_main_qualified(CP) and qualified_classic_long(CP, marked_only=True))
+
+
+def lateral_cruise_available(CP, CS) -> bool:
+  """cruiseState.available for AOL steering. On the Stinger the driver's MAIN only gates cruise, as with the factory system,
+  so steering keeps the car's own ACC fault check, which is what available meant before MAIN was tracked."""
+  return bool(CS.cruiseState.available or not CS.accFaulted and stinger_main_lateral(CP))
 
 
 def _policy_for(CP) -> AolVehiclePolicy:
@@ -382,7 +391,7 @@ def raw_longitudinal_withdrawal(CP, CS, sm, native, *, session, now_ns) -> bool:
 
 def classic_brake_withdrawal(CP, CS) -> bool:
   return bool(CP.brand == 'hyundai' and CS.brakePressed and not CS.gasPressed and not CS.regenBraking and
-              CS.cruiseState.available and not CS.doorOpen and not CS.seatbeltUnlatched and not CS.vehicleSensorsInvalid and
+              lateral_cruise_available(CP, CS) and not CS.doorOpen and not CS.seatbeltUnlatched and not CS.vehicleSensorsInvalid and
               CS.gearShifter in (car.CarState.GearShifter.drive, car.CarState.GearShifter.sport,
                                  car.CarState.GearShifter.low, car.CarState.GearShifter.brake) and
               (qualified_classic_long(CP, marked_only=True) or

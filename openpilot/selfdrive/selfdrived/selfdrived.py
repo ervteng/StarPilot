@@ -27,6 +27,7 @@ from openpilot.common.gps import get_gps_location_service
 from openpilot.starpilot.gps.source import observation as gps_observation
 
 from openpilot.selfdrive.car.car_events import CarEvents
+from openpilot.starpilot.car.hyundai.aol import lateral_cruise_available, stinger_main_lateral
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET, Alert, EngagementAlert, Priority as AlertPriority
 from openpilot.selfdrive.selfdrived.bookmarks import BookmarkCounter
@@ -159,6 +160,7 @@ class SelfdriveD:
     self.conditional_result = ConsumerResult(False, False, 'disabled')
 
     self.car_events = CarEvents(self.CP)
+    self.stinger_main_lateral = stinger_main_lateral(self.CP)
     from openpilot.starpilot.car.tesla.stock_events import StockCruiseConsumer
     self.tesla_stock_consumer = StockCruiseConsumer(self.CP)
     self.tesla_stock_alerts = []
@@ -397,7 +399,10 @@ class SelfdriveD:
         intent=self.aol_last_intent if self.aol_replay else None)
       show_low_speed = self.low_speed_advisory.update(float(CS.vEgo), float(self.CP.minSteerSpeed),
         drive_id=drive_id, eligible=eligible)
-      self.events.add_from_msg([event for event in car_events if event.name != EventName.belowSteerSpeed])
+      # Stinger MAIN off is a normal driving state, not a mode error; it only ends cruise. SET/RES can't engage without MAIN.
+      main_off_idle = bool(getattr(self, 'stinger_main_lateral', False) and not self.enabled and not CS.buttonEnable and lateral_cruise_available(self.CP, CS))
+      self.events.add_from_msg([event for event in car_events if event.name != EventName.belowSteerSpeed and
+                                not (main_off_idle and event.name == EventName.wrongCarMode)])
       if show_low_speed:
         self.events.add(EventName.belowSteerSpeed)
       paddle_pressed = paddle_cancel(self.CP, CS, enabled=self.enabled, saved=self.nostalgia_enabled)

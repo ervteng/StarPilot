@@ -3,11 +3,12 @@ def armed_lateral_current(cp, cs, intent, native, *, source_ns, now_ns, axis_ses
   from opendbc.car.structs import car
   from opendbc.car.subaru.values import CAR as SUBARU_CAR, FROGGER_ANGLE_SIBLINGS
   from openpilot.starpilot.aol.vehicle import policy_for
+  from openpilot.starpilot.car.hyundai.aol import lateral_cruise_available
   from openpilot.starpilot.aol.runtime import AXIS_MAX_AGE_NS, SAFETY_MAX_AGE_NS, native_inventory_matches_cp
   try:
     return bool(policy_for(cp).intent_supported and
       cs.canValid and not cs.canTimeout and not cs.accFaulted and not cs.doorOpen and
-      not cs.steerFaultTemporary and not cs.steerFaultPermanent and cs.cruiseState.available and
+      not cs.steerFaultTemporary and not cs.steerFaultPermanent and lateral_cruise_available(cp, cs) and
       (cs.gearShifter in (car.CarState.GearShifter.drive, car.CarState.GearShifter.low,
                          car.CarState.GearShifter.sport, car.CarState.GearShifter.brake) or
        cp.carFingerprint in FROGGER_ANGLE_SIBLINGS | {SUBARU_CAR.SUBARU_LEGACY_2025} and

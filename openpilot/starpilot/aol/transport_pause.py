@@ -1050,6 +1050,7 @@ class TransportPauseFeedback:
   def _inactive_gear_source_gap(self, sm, cp, cs, axis, stamp, now_ns, *, latched, producer):
     from opendbc.car import structs
     from openpilot.starpilot.car.subaru.aol import known_paddle_pause
+    from openpilot.starpilot.car.hyundai.aol import lateral_cruise_available
     previous = self.signature
     if (not latched or self.failed or self.paused or self.pending_event or self.retention_started_ns or
       self.source_retention_started_ns or not self.ever_lateral_active or previous is None or
@@ -1062,7 +1063,7 @@ class TransportPauseFeedback:
        not known_paddle_pause(cp, cs)) or
       not cs.canValid or cs.canTimeout or cs.steerFaultTemporary or cs.steerFaultPermanent or
       cs.accFaulted or cs.vehicleSensorsInvalid or cs.doorOpen or cs.seatbeltUnlatched or
-      cs.steeringDisengage or not cs.cruiseState.available or cs.buttonEvents or
+      cs.steeringDisengage or not lateral_cruise_available(cp, cs) or cs.buttonEvents or
       not sm.seen['aolAxisState'] or not sm.alive['aolAxisState'] or sm.valid['aolAxisState'] or
       axis.qualified or axis.sourceCarStateMonoTime != 0 or str(axis.mode) != 'off' or
       axis.desiredLateral or axis.desiredLongitudinal or axis.lateralActive or axis.longitudinalActive or
@@ -1093,6 +1094,7 @@ class TransportPauseFeedback:
     from openpilot.starpilot.car.subaru.paused_intent import retain_stopped_source_feedback
     if retain_stopped_source_feedback(self, sm, cp, cs, axis, stamp, now_ns, latched=latched, producer=producer):
       return True
+    from openpilot.starpilot.car.hyundai.aol import lateral_cruise_available
     previous = self.signature
     if (not latched or self.failed or self.paused or self.pending_event or self.retention_started_ns or
       self.source_retention_started_ns or not self.ever_lateral_active or previous is None or
@@ -1104,7 +1106,7 @@ class TransportPauseFeedback:
       not forward_gear_allowed(cp, cs.gearShifter) or
       not cs.canValid or cs.canTimeout or cs.steerFaultTemporary or cs.steerFaultPermanent or
       cs.accFaulted or cs.vehicleSensorsInvalid or cs.doorOpen or cs.seatbeltUnlatched or
-      cs.steeringDisengage or not cs.cruiseState.available or cs.buttonEvents or
+      cs.steeringDisengage or not lateral_cruise_available(cp, cs) or cs.buttonEvents or
       not sm.seen['aolAxisState'] or not sm.alive['aolAxisState'] or not sm.valid['aolAxisState'] or
       not axis.qualified or axis.sourceCarStateMonoTime != 0 or str(axis.mode) != 'off' or
       axis.desiredLateral or axis.desiredLongitudinal or axis.lateralActive or axis.longitudinalActive or
@@ -1510,6 +1512,7 @@ class TransportPauseFeedback:
       from opendbc.car import structs
       previous = self.signature
       from openpilot.starpilot.car.volkswagen.aol import manual_mqb_cancel_join
+      from openpilot.starpilot.car.hyundai.aol import lateral_cruise_available
       vw_reverse_brake = (cp.brand == 'volkswagen' and cs.gearShifter == structs.CarState.GearShifter.reverse and
                           cs.brakePressed and manual_mqb_cancel_join(cp))
       inactive = bool(not self.failed and self.session and previous is not None and
@@ -1517,7 +1520,7 @@ class TransportPauseFeedback:
         intent_producer_session and signature[14] == intent_producer_session and
         (intent_paused or bool(getattr(self, 'temporary_eps_event_ns', 0)) or not any(previous[9:13])) and
         str(axis.mode) == 'off' and not any(signature[9:13]) and
-        cs.cruiseState.available and not cs.accFaulted and not cs.vehicleSensorsInvalid and
+        lateral_cruise_available(cp, cs) and not cs.accFaulted and not cs.vehicleSensorsInvalid and
         not cs.doorOpen and not cs.steeringDisengage and
         (forward_gear_allowed(cp, cs.gearShifter) or
          intent_paused and cs.gearShifter in (structs.CarState.GearShifter.reverse, structs.CarState.GearShifter.neutral)) and
