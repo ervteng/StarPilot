@@ -194,9 +194,11 @@ def test_dash_main_mode_follows_main_only_on_stinger_2022(identity, toggles):
   assert cp.openpilotLongitudinalControl and qualified(cp) == toggles
   cc, cs = CarController(DBC[cp.carFingerprint], cp), CarState(cp)
   cs.out = structs.CarState.new_message(vEgo=15., vEgoRaw=15., gearShifter='drive')
-  parser = CANParser(DBC[cp.carFingerprint][Bus.pt], [('SCC11', 0), ('LKAS11', 0), ('CLU11', 0)], 0)
+  parser = CANParser(DBC[cp.carFingerprint][Bus.pt], [('SCC11', 0), ('SCC14', 0), ('LKAS11', 0), ('CLU11', 0)], 0)
   cs.lkas11, cs.clu11 = parser.vl['LKAS11'], parser.vl['CLU11']
-  command = structs.CarControl.new_message().as_reader()
+  command = structs.CarControl.new_message()
+  command.hudControl.leadDistanceBars = 3
+  command = command.as_reader()
   tick = 0
   for main_on in (False, True, False):
     if cs.long_buttons is not None and cs.long_buttons.main_on != main_on:
@@ -206,3 +208,23 @@ def test_dash_main_mode_follows_main_only_on_stinger_2022(identity, toggles):
       _, frames = cc.update(command, cs, tick * 10_000_000)
       parser.update([(tick * 10_000_000, frames)])
     assert parser.vl['SCC11']['MainMode_ACC'] == (main_on if toggles else 1)
+    # Factory radar with MAIN off, from 4 factory ACC drives
+    factory_off = {'TauGapSet': 0} | dict.fromkeys(('ACCMode', 'JerkUpperLimit', 'JerkLowerLimit', 'ComfortBandUpper', 'ComfortBandLower', 'ObjGap'), 0)
+    sent = {**parser.vl['SCC14'], 'TauGapSet': parser.vl['SCC11']['TauGapSet']}
+    assert (toggles and not main_on) == all(sent[name] == value for name, value in factory_off.items())
+
+
+def test_stinger_main_mode_stays_until_openpilot_lets_go():
+  cp = CarInterface.get_params(CAR.KIA_STINGER_2022, gen_empty_fingerprint(), [], True, False, False)
+  cc, cs = CarController(DBC[cp.carFingerprint], cp), CarState(cp)
+  cs.out = structs.CarState.new_message(vEgo=15., vEgoRaw=15., gearShifter='drive')
+  parser = CANParser(DBC[cp.carFingerprint][Bus.pt], [('SCC11', 0), ('SCC12', 0), ('LKAS11', 0), ('CLU11', 0)], 0)
+  cs.lkas11, cs.clu11 = parser.vl['LKAS11'], parser.vl['CLU11']
+  tick = 0
+  for enabled in (True, False):  # MAIN is already off
+    command = structs.CarControl.new_message(enabled=enabled).as_reader()
+    for _ in range(2):
+      tick += 1
+      _, frames = cc.update(command, cs, tick * 10_000_000)
+      parser.update([(tick * 10_000_000, frames)])
+    assert parser.vl['SCC11']['MainMode_ACC'] == parser.vl['SCC12']['ACCMode'] == enabled
